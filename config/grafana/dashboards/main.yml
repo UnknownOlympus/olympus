@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: 'Olympus Dashboards'
+    orgId: 1
+    folder: 'Olympus Ecosystem'
+    type: file
+    disableDeletion: true
+    editable: true
+    options:
+      path: /etc/grafana/dashboards
