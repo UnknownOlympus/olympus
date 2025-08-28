@@ -80,6 +80,7 @@ services:
       DB_NAME: ${POSTGRES_DB}
       HEPHAESTUS_INTERVAL: ${HEPHAESTUS_INTERVAL}
       HERMES_ADDRESS: hermes${HERMES_PORT}
+      HEPHAESTUS_ADMIN_IDENTIFIER: ${HEPHAESTUS_ADMIN_IDENTIFIER}
     depends_on:
       db-migrator:
         condition: service_completed_successfully # Will start after migrations run successfully.
@@ -105,7 +106,8 @@ services:
       DB_USERNAME: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       DB_NAME: ${POSTGRES_DB}
-      REDIS_ADDR: redis://:${REDIS_PASSWORD}@redis:6379/2 # Using DB #2
+      REDIS_ADDRESS: redis://:${REDIS_PASSWORD}@redis:6379/2 # Using DB #2
+      HERMES_ADDRESS: hermes${HERMES_PORT}
     depends_on:
       db-migrator:
         condition: service_completed_successfully
@@ -125,7 +127,7 @@ services:
     environment:
       ATLAS_ENV: ${ENV}
       ATLAS_HEALTH_PORT: ${ATLAS_HEALTH_PORT}
-      ATLAS_PROVIDER_KEY: ${ATLAS_PROVIDER_KEY}
+      ATLAS_PROVIDER_API_KEY: ${ATLAS_PROVIDER_KEY}
       ATLAS_WORKERS: ${ATLAS_WORKERS}
       ATLAS_INTERVAL: ${ATLAS_INTERVAL}
       ATLAS_ADDRESS_PREFIX: ${ATLAS_ADDRESS_PREFIX}
@@ -150,8 +152,9 @@ services:
     container_name: prometheus
     restart: always
     volumes:
-      # This is where the prometheus.yml config file should be located.
+      # This is where the prometheus.yml and rules.yml config files should be located.
       - ./config/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./config/rules.yml:/etc/prometheus/rules.yml
     ports:
       - "9090:9090"
 
@@ -172,6 +175,18 @@ services:
       - grafana-storage:/var/lib/grafana
     depends_on:
       - prometheus
+    
+  alertmanager:
+    image: prom/alertmanager:latest
+    restart: unless-stopped
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./config/alertmanager.yml:/config/alertmanager.yml
+      - alertmanager-data:/data
+    command: --config.file=/config/alertmanager.yml --log.level=debug
+    depends_on:
+      - prometheus
 
   # --- Automatic Image Updater ---
   # A service that watches for updates to base images (e.g., postgres, redis)
@@ -188,3 +203,4 @@ volumes:
   postgres_data:
   redis_data:
   grafana-storage:
+  alertmanager-data:
