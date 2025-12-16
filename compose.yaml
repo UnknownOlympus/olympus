@@ -140,7 +140,7 @@ services:
       hephaestus:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:${ATLAS_HEALTH_PORT}s/healthz"]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:${ATLAS_HEALTH_PORT}/healthz"]
       interval: 30s
       timeout: 10s
       retries: 3
