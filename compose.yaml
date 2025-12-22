@@ -31,7 +31,7 @@ services:
   # --- Database Migrator ---
   # A one-off service to apply database schema migrations.
   db-migrator:
-    image: ghcr.io/unknownolympus/db-migrator:v1.0.0
+    image: ghcr.io/unknownolympus/db-migrator:latest
     restart: no
     environment: # Pass database connection details.
       DATABASE_HOST: postgres
@@ -45,7 +45,7 @@ services:
 
   # --- Hermes: gRPC Gateway to External Sites ---
   hermes:
-    image: ghcr.io/unknownolympus/hermes:v1.0.0
+    image: ghcr.io/unknownolympus/hermes:latest
     restart: always
     environment:
       HERMES_ENV: ${ENV}
@@ -69,7 +69,7 @@ services:
 
   # --- Hephaestus: Data Processing and Persistence Service ---
   hephaestus:
-    image: ghcr.io/unknownolympus/hephaestus:v1.2.0
+    image: ghcr.io/unknownolympus/hephaestus:latest
     restart: always
     environment:
       HEPHAESTUS_ENV: ${ENV}
@@ -95,7 +95,7 @@ services:
 
   # --- Oracle: Telegram Bot ---
   oracle:
-    image: ghcr.io/unknownolympus/oracle:v1.2.1
+    image: ghcr.io/unknownolympus/oracle:latest
     restart: always
     environment:
       ORACLE_ENV: ${ENV}
@@ -122,7 +122,7 @@ services:
 
   # --- Atlas: Geocoding Service ---
   atlas:
-    image: ghcr.io/unknownolympus/atlas:v1.0.1
+    image: ghcr.io/unknownolympus/atlas:latest
     restart: no
     environment:
       ATLAS_ENV: ${ENV}

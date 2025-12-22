@@ -1,14 +1,72 @@
 global:
   resolve_timeout: 5m
 
+# Inhibition rules: suppress certain alerts when others are firing
+# This prevents alert storms and redundant notifications
+inhibit_rules:
+  # If a service is down, suppress all other alerts for that service
+  - source_matchers:
+      - alertname = ServiceDown
+    target_matchers:
+      - alertname =~ ".*"
+    equal:
+      - job
+
+  # If there's a critical DB latency issue, suppress warning-level DB alerts
+  - source_matchers:
+      - alertname = OracleDbLatencyCritical
+    target_matchers:
+      - alertname = OracleDbLatencyHigh
+    equal:
+      - job
+
+  # If there are no recent successful runs, suppress repeated failure alerts
+  # (the "no success" alert is more important than counting failures)
+  - source_matchers:
+      - alertname = HephaestusNoRecentSuccess
+    target_matchers:
+      - alertname =~ "HephaestusRepeatedFailures|HephaestusHighFailureRate"
+    equal:
+      - job
+
 route:
-  group_by: ['alertname', 'job']
-  group_wait: 30s
-  group_interval: 5m
-  repeat_interval: 1h
+  # Default settings
   receiver: 'telegram-admins'
+  group_by: ['alertname', 'job', 'severity']
+
+  # Wait 30s before sending initial notification (allows grouping)
+  group_wait: 30s
+
+  # After first notification, wait 10 minutes before sending more alerts from same group
+  # This prevents spam from periodic jobs that fail multiple times
+  group_interval: 10m
+
+  # For resolved + re-firing alerts in same group, wait at least 4 hours before re-notifying
+  # This is key for preventing spam from intermittent failures
+  repeat_interval: 4h
+
+  # Route configuration for different severity levels
+  routes:
+    # Critical alerts: faster notification, shorter repeat interval
+    - matchers:
+        - severity = critical
+      receiver: 'telegram-admins'
+      group_wait: 10s
+      group_interval: 5m
+      repeat_interval: 2h
+      continue: false
+
+    # Warning alerts: longer intervals to reduce noise
+    - matchers:
+        - severity = warning
+      receiver: 'telegram-admins'
+      group_wait: 1m
+      group_interval: 15m
+      repeat_interval: 6h
+      continue: false
 
 receivers:
-- name: 'telegram-admins'
-  webhook_configs:
-  - url: 'http://oracle:8080/webhook/alertmanager'
+  - name: 'telegram-admins'
+    webhook_configs:
+      - url: 'http://oracle:8080/webhook/alertmanager'
+        send_resolved: true

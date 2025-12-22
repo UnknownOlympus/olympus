@@ -9,7 +9,7 @@ groups:
         annotations:
           summary: "Service {{ $labels.job }} is down"
           description: "The service {{ $labels.job }} at instance {{ $labels.instance }} has been down for over a minute."
-  
+
   - name: Atlas_Alerts
     rules:
       - alert: AtlasHighTaskErrorRate
@@ -50,23 +50,27 @@ groups:
 
   - name: Hephaestus_Alerts
     rules:
-      - alert: HephaestusJobFailed
-        expr: increase(hephaestus_runs_total{job="hephaestus", status="failure"}[5m]) > 0
-        for: 1m
+      # For periodic jobs, we focus on "no successful runs" rather than individual failures
+      # This prevents alert spam from transient failures
+      - alert: HephaestusNoRecentSuccess
+        expr: time() - hephaestus_last_successful_run_timestamp{job="hephaestus"} > 1800 # 30 minutes
+        for: 5m
         labels:
           severity: critical
         annotations:
-          summary: "Hephaestus: Data processing job failed"
-          description: "A data processing job in Hephaestus has failed."
+          summary: "Hephaestus: No successful run in 30+ minutes"
+          description: "Hephaestus has not completed a successful run for over 30 minutes. Last success: {{ $value | humanizeDuration }} ago."
 
-      - alert: HephaestusStaleSuccessfulRun
-        expr: time() - hephaestus_last_successful_run_timestamp{job="hephaestus"} > 1800 # 30 minutes in seconds
-        for: 5m
+      # Alert on persistent failures (multiple consecutive failures)
+      # This uses the failure counter over a window larger than 2 intervals
+      - alert: HephaestusRepeatedFailures
+        expr: increase(hephaestus_runs_total{job="hephaestus", status="failure"}[15m]) >= 2
+        for: 2m
         labels:
           severity: warning
         annotations:
-          summary: "Hephaestus: No successful job run for 30 minutes"
-          description: "The last successful data processing job in Hephaestus was over 30 minutes ago."
+          summary: "Hephaestus: Multiple failures detected"
+          description: "Hephaestus has failed {{ $value }} times in the last 15 minutes. This may indicate a persistent issue."
 
       - alert: HephaestusJobDurationHigh
         expr: histogram_quantile(0.95, sum(rate(hephaestus_run_duration_seconds_bucket{job="hephaestus"}[10m])) by (le)) > 9
@@ -78,13 +82,23 @@ groups:
           description: "The 95th percentile for data processing job duration has exceeded 9 seconds."
 
       - alert: HephaestusDbQueryDurationHigh
-        expr: histogram_quantile(0.95, sum(rate(hephaestus_db_query_duration_seconds_bucket{job="hephaestus"}[10m])) by (le)) > 1
+        expr: histogram_quantile(0.95, sum(rate(hephaestus_db_query_duration_seconds_bucket{job="hephaestus"}[10m])) by (le, query_type)) > 1
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "Hephaestus: High database query latency"
-          description: "The 95th percentile for database query duration has exceeded 1 second."
+          description: "The 95th percentile for database query '{{ $labels.query_type }}' duration has exceeded 1 second."
+
+      # Alert on high failure rate (more useful than individual failures)
+      - alert: HephaestusHighFailureRate
+        expr: (sum(rate(hephaestus_runs_total{job="hephaestus", status="failure"}[30m])) / sum(rate(hephaestus_runs_total{job="hephaestus"}[30m]))) * 100 > 50
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Hephaestus: High failure rate"
+          description: "Over 50% of Hephaestus jobs have failed in the last 30 minutes."
 
   - name: Hermes_Alerts
     rules:
@@ -97,14 +111,15 @@ groups:
           summary: "Hermes: High gRPC latency"
           description: "The 95th percentile for gRPC request latency has exceeded 5 seconds."
 
-      - alert: HermesScrapeErrors
-        expr: increase(hermes_scrape_errors_total{job="hermes"}[5m]) > 0
-        for: 1m
+      # Changed: Alert on sustained scrape errors, not individual ones
+      - alert: HermesPersistentScrapeErrors
+        expr: increase(hermes_scrape_errors_total{job="hermes"}[15m]) > 3
+        for: 2m
         labels:
           severity: warning
         annotations:
-          summary: "Hermes: Scrape errors detected"
-          description: "Errors have occurred during scraping operations in the last 5 minutes. Check the `hermes_scrape_errors_total` metric for details."
+          summary: "Hermes: Persistent scrape errors"
+          description: "{{ $value }} scrape errors have occurred in the last 15 minutes."
 
       - alert: HermesLowCacheHitRatio
         expr: (sum(rate(hermes_cache_operations_total{job="hermes", status="hit"}[5m])) / sum(rate(hermes_cache_operations_total{job="hermes", operation="get"}[5m]))) * 100 < 60
